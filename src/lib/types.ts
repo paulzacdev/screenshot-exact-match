@@ -19,3 +19,4 @@ export function pickSummary(raw: unknown, lang: Lang): Summary | null {
 }
 
 export const DEVICE_TOKEN_KEY = "paroisse-device-token";
+export const PRIMARY_ADMIN_EMAIL = "zacpaul437@gmail.com";

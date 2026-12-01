@@ -1,3 +1,10 @@
+# Accès admin et transcription
+- [x] Faire passer le compte administrateur vérifié avant tout ancien code d’appareil.
+- [x] Réserver l’administration à zacpaul437@gmail.com et permettre la reprise de session.
+- [x] Capturer le son d’un onglet ou de l’écran sans exiger le microphone.
+- [x] Tester les règles d’accès et la capture audio ; 19 tests réussis et compilation validée.
+- [ ] Vérifier le compte admin réel et le partage audio dans le navigateur : attend le rétablissement du Cloud et une autorisation de partage par l’administrateur.
+
 # Netlify et affichage fiable
 - [x] Préparer la configuration Netlify avec les fonctions serveur.
 - [x] Remplacer les écrans vides par des états de chargement et d’erreur.

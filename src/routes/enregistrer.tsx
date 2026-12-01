@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Mic, Pause, Play, Square, Loader2 } from "lucide-react";
+import { AudioLines, Mic, MonitorUp, Pause, Play, Square, Loader2 } from "lucide-react";
 import { whoAmIController, startCelebration, setCelebrationStatus, transcribeChunk, endCelebration } from "@/lib/parish.functions";
 import { activeCelebrationQuery } from "@/lib/queries";
 import { DEVICE_TOKEN_KEY } from "@/lib/types";
+import { captureAudio, type AudioSource } from "@/lib/audio";
 import { TranscriptLive } from "@/components/TranscriptLive";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,7 @@ export const Route = createFileRoute("/enregistrer")({
   head: () => ({
     meta: [
       { title: "Enregistrement — Paroisse d'Oran" },
-      { name: "description", content: "Écran de transcription réservé aux appareils autorisés." },
+      { name: "description", content: "Transcription réservée à l’administrateur et aux appareils autorisés." },
       { property: "og:title", content: "Enregistrement — Paroisse d'Oran" },
       { property: "og:description", content: "Écran de transcription réservé." },
       { property: "og:type", content: "website" },
@@ -49,8 +50,9 @@ function Recorder() {
   const [token, setToken] = useState<string | null>(null);
   const [ctrl, setCtrl] = useState<{ ok: boolean; label?: string; error?: string } | null>(null);
   const [title, setTitle] = useState("");
-  const [type, setType] = useState("Messe dominicale");
+  const [type, setType] = useState("Messe du vendredi");
   const [lang, setLang] = useState<"fr" | "ar">("fr");
+  const [source, setSource] = useState<AudioSource>("display");
   const [consent, setConsent] = useState(false);
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -67,9 +69,9 @@ function Recorder() {
     who({ data: { deviceToken: tk } }).then(setCtrl).catch((e) => setCtrl({ ok: false, error: String(e) }));
   }, [who]);
 
-  useEffect(() => () => stopMic(), []);
+  useEffect(() => () => stopAudio(), []);
 
-  function stopMic() {
+  function stopAudio() {
     loopRef.current = false;
     recRef.current?.state === "recording" && recRef.current.stop();
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -82,7 +84,7 @@ function Recorder() {
     const stream = streamRef.current;
     if (!stream || !loopRef.current) return;
     const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "audio/mp4";
-    const rec = new MediaRecorder(stream, { mimeType: mime });
+    const rec = new MediaRecorder(new MediaStream(stream.getAudioTracks()), { mimeType: mime });
     recRef.current = rec;
     const parts: Blob[] = [];
     rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
@@ -100,9 +102,15 @@ function Recorder() {
     setTimeout(() => rec.state === "recording" && rec.stop(), CHUNK_MS);
   }
 
-  async function startMic(id: string) {
+  async function startAudio(id: string) {
     idRef.current = id;
-    streamRef.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    streamRef.current = await captureAudio(source);
+    if (source === "display") {
+      streamRef.current.getVideoTracks().forEach((track) => track.addEventListener("ended", () => {
+        stopAudio();
+        toast.message("Partage arrêté. Cliquez sur Reprendre pour choisir de nouveau le son.");
+      }, { once: true }));
+    }
     loopRef.current = true;
     setRecording(true);
     recordOne();
@@ -112,7 +120,7 @@ function Recorder() {
     setBusy(true);
     try {
       const r = await start({ data: { deviceToken: token, title, type, lang, consent } });
-      await startMic(r.id);
+      await startAudio(r.id);
       refetch();
     } catch (e) { toast.error((e as Error).message); }
     setBusy(false);
@@ -120,7 +128,7 @@ function Recorder() {
 
   async function onPause() {
     if (!active) return;
-    stopMic();
+    stopAudio();
     await setStatus({ data: { deviceToken: token, id: active.id, status: "paused" } }).catch((e) => toast.error(e.message));
     refetch();
   }
@@ -129,14 +137,14 @@ function Recorder() {
     if (!active) return;
     try {
       await setStatus({ data: { deviceToken: token, id: active.id, status: "live" } });
-      await startMic(active.id);
+      await startAudio(active.id);
       refetch();
     } catch (e) { toast.error((e as Error).message); }
   }
 
   async function onEnd() {
     if (!active || !confirm("Terminer la célébration et générer le résumé ?")) return;
-    stopMic();
+    stopAudio();
     setBusy(true);
     try { await end({ data: { deviceToken: token, id: active.id } }); toast.success("Célébration terminée"); }
     catch (e) { toast.error((e as Error).message); }
@@ -162,8 +170,20 @@ function Recorder() {
 
       {!active ? (
         <div className="space-y-4 rounded-2xl border border-border bg-card p-6">
-          <Input placeholder="Titre (ex. 3e dimanche de l'Avent)" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <Input placeholder="Titre (ex. Messe du vendredi)" value={title} onChange={(e) => setTitle(e.target.value)} />
           <Input placeholder="Type de célébration" value={type} onChange={(e) => setType(e.target.value)} />
+          <div className="space-y-2 rounded-xl border border-border bg-background/60 p-4">
+            <p className="flex items-center gap-2 text-sm font-semibold"><AudioLines className="h-4 w-4 text-gold" />Source du son</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Button type="button" variant={source === "display" ? "default" : "outline"} onClick={() => setSource("display")}>
+                <MonitorUp className="me-2 h-4 w-4" />Onglet ou écran
+              </Button>
+              <Button type="button" variant={source === "microphone" ? "default" : "outline"} onClick={() => setSource("microphone")}>
+                <Mic className="me-2 h-4 w-4" />Microphone
+              </Button>
+            </div>
+            {source === "display" && <p className="text-sm font-medium text-muted-foreground">Aucun micro nécessaire : choisissez l’onglet qui joue l’homélie et cochez « Partager l’audio de l’onglet ».</p>}
+          </div>
           <div className="flex gap-2">
             {(["fr", "ar"] as const).map((l) => (
               <Button key={l} type="button" variant={lang === l ? "default" : "outline"} onClick={() => setLang(l)}>{l === "fr" ? "Français" : "العربية"}</Button>
@@ -173,14 +193,14 @@ function Recorder() {
             <Checkbox checked={consent} onCheckedChange={(v) => setConsent(!!v)} className="mt-0.5" />
             Le célébrant consent à la transcription de l'homélie. L'audio n'est pas conservé.
           </label>
-          <Button size="lg" className="w-full" disabled={!consent || busy} onClick={onStart}><Mic className="me-2 h-4 w-4" />Démarrer</Button>
+          <Button size="lg" className="w-full" disabled={!consent || busy} onClick={onStart}><AudioLines className="me-2 h-4 w-4" />Démarrer la transcription</Button>
         </div>
       ) : (
         <div className="space-y-4 rounded-2xl border border-border bg-card p-6">
           <p className="font-display text-2xl">{active.title}</p>
           <p className="flex items-center gap-2 text-sm">
             <span className={`h-2.5 w-2.5 rounded-full ${recording ? "animate-pulse bg-live" : "bg-muted-foreground"}`} />
-            {recording ? "Micro actif" : active.status === "paused" ? "En pause" : "Micro coupé — reprenez pour continuer"}
+            {recording ? (source === "display" ? "Son partagé actif" : "Micro actif") : active.status === "paused" ? "En pause" : "Capture coupée — reprenez pour continuer"}
             {pending > 0 && <span className="text-muted-foreground">· {pending} segment(s) en cours</span>}
           </p>
           <div className="flex flex-wrap gap-2">

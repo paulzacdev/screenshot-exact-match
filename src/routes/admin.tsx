@@ -5,8 +5,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Loader2, Trash2, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { createPairing, revokeDevice, regenerateSummary, claimFirstAdmin } from "@/lib/parish.functions";
+import { createPairing, revokeDevice, regenerateSummary, ensurePrimaryAdmin } from "@/lib/parish.functions";
 import { archivesQuery, eventsQuery } from "@/lib/queries";
+import { PRIMARY_ADMIN_EMAIL } from "@/lib/types";
 import { fmtDate } from "@/lib/prefs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,7 +36,8 @@ function useAdminState() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return { user: null, isAdmin: false };
       const { data } = await supabase.from("user_roles").select("id").eq("user_id", user.id).eq("role", "admin").maybeSingle();
-      return { user, isAdmin: !!data };
+      const isAdmin = user.email?.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL;
+      return { user, isAdmin, hasRole: !!data };
     },
     staleTime: 0,
     refetchOnMount: "always",
@@ -46,9 +48,15 @@ function Admin() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const { data, isLoading, isFetching } = useAdminState();
-  const claim = useServerFn(claimFirstAdmin);
+  const ensureAdmin = useServerFn(ensurePrimaryAdmin);
 
   useEffect(() => { if (!isLoading && !isFetching && !data?.user) nav({ to: "/auth", replace: true }); }, [isLoading, isFetching, data, nav]);
+  useEffect(() => {
+    if (!data?.isAdmin || data.hasRole) return;
+    ensureAdmin()
+      .then(() => qc.invalidateQueries({ queryKey: ["me"] }))
+      .catch((e) => toast.error((e as Error).message));
+  }, [data?.isAdmin, data?.hasRole, ensureAdmin, qc]);
   if (isLoading || (isFetching && !data?.user) || !data?.user) return <Loader2 className="mx-auto mt-20 h-6 w-6 animate-spin" />;
 
   async function signOut() {
@@ -60,12 +68,7 @@ function Admin() {
   if (!data.isAdmin) return (
     <div className="mx-auto max-w-sm space-y-4 py-16 text-center">
       <p className="font-display text-3xl">Accès restreint</p>
-      <p className="text-muted-foreground">Ce compte n'est pas administrateur.</p>
-      <Button onClick={async () => {
-        const r = await claim().catch((e) => { toast.error(e.message); return null; });
-        if (r?.ok) { toast.success("Vous êtes administrateur"); qc.invalidateQueries({ queryKey: ["me"] }); }
-        else if (r) toast.error("Un administrateur existe déjà");
-      }}>Devenir le premier administrateur</Button>
+      <p className="text-muted-foreground">Seul le compte {PRIMARY_ADMIN_EMAIL} peut administrer la paroisse.</p>
       <button onClick={signOut} className="block w-full text-sm text-muted-foreground underline">Se déconnecter</button>
     </div>
   );

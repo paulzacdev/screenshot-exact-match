@@ -1,12 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireController, requireAdmin, admin, audit, sha256, type Controller } from "./control.server";
+import { requireController, requireAdmin, admin, audit, sha256, canControlCelebration, type Controller } from "./control.server";
 import { aiText, transcribeAudio, translate, extractJson, SUMMARY_INSTRUCTIONS } from "./ai.server";
 import type { Summary } from "./types";
+import { PRIMARY_ADMIN_EMAIL } from "./types";
 
 type Tok = { deviceToken?: string | null };
 
 function owns(c: Controller, cel: { controller_device_id: string | null; controller_user_id: string | null }) {
-  return c.kind === "device" ? cel.controller_device_id === c.id : cel.controller_user_id === c.id;
+  return canControlCelebration(c, cel);
 }
 
 async function loadOwned(id: string, c: Controller) {
@@ -212,17 +213,21 @@ export const revokeDevice = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** First signed-in account becomes admin when no admin exists yet. */
-export const claimFirstAdmin = createServerFn({ method: "POST" }).handler(async () => {
+/** Idempotently repair the sole parish administrator's role after sign-in. */
+export const ensurePrimaryAdmin = createServerFn({ method: "POST" }).handler(async () => {
   const { getRequestHeader } = await import("@tanstack/react-start/server");
   const auth = getRequestHeader("authorization");
   if (!auth?.startsWith("Bearer ")) throw new Error("Connexion requise");
   const db = await admin();
   const { data: u } = await db.auth.getUser(auth.slice(7));
-  if (!u.user) throw new Error("Connexion requise");
-  const { count } = await db.from("user_roles").select("id", { count: "exact", head: true }).eq("role", "admin");
-  if ((count ?? 0) > 0) return { ok: false };
-  await db.from("user_roles").insert({ user_id: u.user.id, role: "admin" });
-  await audit(u.user.email ?? u.user.id, "admin.bootstrap", {});
+  if (!u.user || u.user.email?.trim().toLowerCase() !== PRIMARY_ADMIN_EMAIL) {
+    throw new Error("Ce compte n'est pas l'administrateur de la paroisse");
+  }
+  const { error } = await db.from("user_roles").upsert(
+    { user_id: u.user.id, role: "admin" },
+    { onConflict: "user_id,role" },
+  );
+  if (error) throw new Error(error.message);
+  await audit(u.user.email ?? u.user.id, "admin.verified", {});
   return { ok: true };
 });
