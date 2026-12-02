@@ -22,6 +22,7 @@ export type Database = {
           details: Json | null
           id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor: string
@@ -54,6 +55,7 @@ export type Database = {
           summary_status: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           bible_refs?: string[]
           celebration_type?: string
@@ -101,6 +103,7 @@ export type Database = {
           revoked_at: string | null
           token_hash: string | null
         }
+        ComputedFields: never
         Insert: {
           can_control?: boolean
           can_transcribe?: boolean
@@ -142,6 +145,7 @@ export type Database = {
           starts_at: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -174,6 +178,7 @@ export type Database = {
           text_ar: string | null
           text_fr: string | null
         }
+        ComputedFields: never
         Insert: {
           celebration_id: string
           created_at?: string
@@ -208,6 +213,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
