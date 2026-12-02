@@ -1,5 +1,5 @@
 // Server-only AI helpers (Lovable AI Gateway SDK). Never import from client code.
-import { generateResponse, transcribeAudio as gwTranscribe, GatewayError } from "@lovable.dev/ai-gateway";
+import { generateResponse, GatewayError } from "@lovable.dev/ai-gateway";
 
 const FIDELITY_RULES = `Ne jamais inventer ni compléter ce qui n’a pas été clairement dit.
 Conserve le style oral du prêtre (répétitions, tournures, etc.).
@@ -52,22 +52,33 @@ export async function aiText(instructions: string, prompt: string, effort: "low"
   } catch (e) { friendly(e); }
 }
 
-export async function transcribeAudio(bytes: Uint8Array, mime: string, lang?: string) {
-  const type: string = (mime.startsWith("audio/") ? mime.split(";")[0] : undefined) ?? "audio/webm";
-  const ext = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
-  try {
-    const r = await gwTranscribe({
-      model: "openai/gpt-transcribe",
-      file: new File([bytes as BlobPart], `chunk.${ext}`, { type }),
-      response_format: "json",
-      language: lang === "ar" ? "ar" : "fr",
-      prompt: `Transcris uniquement les paroles audibles de cette homélie, dans la langue originale, sans commentaire ni résumé. Le contexte liturgique ne doit jamais servir à deviner des mots manquants.
-${FIDELITY_RULES}
-En cas de silence ou d'absence de parole, renvoie un texte vide.`,
-    });
-    const text = typeof r === "string" ? r : (r as { text?: string }).text ?? "";
-    return text.trim();
-  } catch (e) { friendly(e); }
+const CF_ACCOUNT_ID = "2e6da220c57e56e65ec1cc3fd19c6af7";
+const CF_WHISPER = "@cf/openai/whisper-large-v3-turbo";
+
+export function toBase64(bytes: Uint8Array) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** Cloudflare Workers AI Whisper (whisper-large-v3-turbo) via the connector gateway; audio sent as base64. */
+export async function transcribeAudio(bytes: Uint8Array, _mime: string, lang?: string) {
+  const lk = process.env["LOVABLE_API_KEY"], ck = process.env["CLOUDFLARE_API_KEY"];
+  if (!lk || !ck) throw new AiError(500, "Connexion Cloudflare manquante");
+  const base = (process.env["CONNECTOR_GATEWAY_BASE_URL"] ?? "https://connector-gateway.lovable.dev").replace(/\/$/, "");
+  const res = await fetch(`${base}/cloudflare/client/v4/accounts/${CF_ACCOUNT_ID}/ai/run/${CF_WHISPER}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${lk}`, "X-Connection-Api-Key": ck, "Content-Type": "application/json" },
+    body: JSON.stringify({ audio: toBase64(bytes), task: "transcribe", language: lang === "ar" ? "ar" : "fr", vad_filter: true }),
+  });
+  const body = await res.text();
+  if (!res.ok) {
+    console.error(`Cloudflare Whisper [${res.status}]: ${body}`);
+    if (res.status === 429) throw new AiError(429, "Trop de requêtes de transcription, réessayez dans un instant.");
+    throw new AiError(res.status, `Transcription Cloudflare échouée (${res.status})`);
+  }
+  const j = JSON.parse(body) as { success?: boolean; result?: { text?: string } };
+  return (j.result?.text ?? "").trim();
 }
 
 export async function translate(text: string, target: "fr" | "ar") {
