@@ -9,6 +9,7 @@ import { createPairing, revokeDevice, regenerateSummary, ensurePrimaryAdmin } fr
 import { archivesQuery, eventsQuery } from "@/lib/queries";
 import { PRIMARY_ADMIN_EMAIL } from "@/lib/types";
 import { fmtDate } from "@/lib/prefs";
+import { PageState } from "@/components/PageState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -40,6 +41,7 @@ function useAdminState() {
       return { user, isAdmin, hasRole: !!data };
     },
     staleTime: 0,
+    retry: 1,
     refetchOnMount: "always",
   });
 }
@@ -47,16 +49,17 @@ function useAdminState() {
 function Admin() {
   const nav = useNavigate();
   const qc = useQueryClient();
-  const { data, isLoading, isFetching } = useAdminState();
+  const { data, isLoading, isFetching, isError, refetch } = useAdminState();
   const ensureAdmin = useServerFn(ensurePrimaryAdmin);
 
-  useEffect(() => { if (!isLoading && !isFetching && !data?.user) nav({ to: "/auth", replace: true }); }, [isLoading, isFetching, data, nav]);
+  useEffect(() => { if (!isError && !isLoading && !isFetching && !data?.user) nav({ to: "/auth", replace: true }); }, [isError, isLoading, isFetching, data, nav]);
   useEffect(() => {
     if (!data?.isAdmin || data.hasRole) return;
     ensureAdmin()
       .then(() => qc.invalidateQueries({ queryKey: ["me"] }))
       .catch((e) => toast.error((e as Error).message));
   }, [data?.isAdmin, data?.hasRole, ensureAdmin, qc]);
+  if (isError && !data) return <PageState error retry={() => refetch()} />;
   if (isLoading || (isFetching && !data?.user) || !data?.user) return <Loader2 className="mx-auto mt-20 h-6 w-6 animate-spin" />;
 
   async function signOut() {
