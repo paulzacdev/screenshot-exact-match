@@ -4,7 +4,7 @@ import { aiText, transcribeAudio, translate, extractJson, SUMMARY_INSTRUCTIONS }
 import type { Summary } from "./types";
 import { PRIMARY_ADMIN_EMAIL } from "./types";
 
-type Tok = { deviceToken?: string | null };
+type Tok = { deviceToken?: string | null; accessToken?: string | null };
 
 function owns(c: Controller, cel: { controller_device_id: string | null; controller_user_id: string | null }) {
   return canControlCelebration(c, cel);
@@ -22,7 +22,7 @@ export const whoAmIController = createServerFn({ method: "POST" })
   .inputValidator((d: Tok) => d)
   .handler(async ({ data }) => {
     try {
-      const c = await requireController(data.deviceToken, "transcribe");
+      const c = await requireController(data.deviceToken, "transcribe", data.accessToken);
       return { ok: true as const, kind: c.kind, label: c.label, id: c.id };
     } catch (e) {
       return { ok: false as const, error: (e as Error).message };
@@ -33,7 +33,7 @@ export const startCelebration = createServerFn({ method: "POST" })
   .inputValidator((d: Tok & { title: string; type: string; lang: "fr" | "ar"; consent: boolean; force?: boolean }) => d)
   .handler(async ({ data }) => {
     if (!data.consent) throw new Error("Le consentement à l'enregistrement est requis");
-    const c = await requireController(data.deviceToken, "control");
+    const c = await requireController(data.deviceToken, "control", data.accessToken);
     const db = await admin();
     const { data: active } = await db.from("celebrations").select("*").in("status", ["live", "paused"]).maybeSingle();
     if (active) {
@@ -59,7 +59,7 @@ export const startCelebration = createServerFn({ method: "POST" })
 export const setCelebrationStatus = createServerFn({ method: "POST" })
   .inputValidator((d: Tok & { id: string; status: "live" | "paused" }) => d)
   .handler(async ({ data }) => {
-    const c = await requireController(data.deviceToken, "control");
+    const c = await requireController(data.deviceToken, "control", data.accessToken);
     await loadOwned(data.id, c);
     const db = await admin();
     await db.from("celebrations").update({ status: data.status }).eq("id", data.id);
@@ -72,7 +72,7 @@ export const transcribeChunk = createServerFn({ method: "POST" })
     return d;
   })
   .handler(async ({ data }) => {
-    const c = await requireController(data.deviceToken, "transcribe");
+    const c = await requireController(data.deviceToken, "transcribe", data.accessToken);
     const cel = await loadOwned(data.id, c);
     if (cel.status !== "live") return { text: "" };
     const bytes = Uint8Array.from(atob(data.audio), (ch) => ch.charCodeAt(0));
@@ -121,7 +121,7 @@ async function generateSummary(id: string) {
 export const endCelebration = createServerFn({ method: "POST" })
   .inputValidator((d: Tok & { id: string }) => d)
   .handler(async ({ data }) => {
-    const c = await requireController(data.deviceToken, "control");
+    const c = await requireController(data.deviceToken, "control", data.accessToken);
     await loadOwned(data.id, c);
     const db = await admin();
     await db.from("celebrations").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", data.id);

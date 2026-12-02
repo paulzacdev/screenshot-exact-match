@@ -7,6 +7,7 @@ import { AudioLines, Mic, MonitorUp, Pause, Play, Square, Loader2 } from "lucide
 import { whoAmIController, startCelebration, setCelebrationStatus, transcribeChunk, endCelebration } from "@/lib/parish.functions";
 import { activeCelebrationQuery } from "@/lib/queries";
 import { DEVICE_TOKEN_KEY } from "@/lib/types";
+import { supabase } from "@/integrations/supabase/client";
 import { captureAudio, type AudioSource } from "@/lib/audio";
 import { TranscriptLive } from "@/components/TranscriptLive";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,11 @@ function blobToB64(b: Blob) {
   });
 }
 
+async function accessToken() {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
 function Recorder() {
   const who = useServerFn(whoAmIController);
   const start = useServerFn(startCelebration);
@@ -64,9 +70,15 @@ function Recorder() {
   const idRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const tk = localStorage.getItem(DEVICE_TOKEN_KEY);
-    setToken(tk);
-    who({ data: { deviceToken: tk } }).then(setCtrl).catch((e) => setCtrl({ ok: false, error: String(e) }));
+    (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      // A signed-in admin never uses a (possibly stale) device code.
+      const tk = session ? null : localStorage.getItem(DEVICE_TOKEN_KEY);
+      setToken(tk);
+      const r = await who({ data: { deviceToken: tk, accessToken: session?.access_token ?? null } });
+      if (!r.ok && tk) localStorage.removeItem(DEVICE_TOKEN_KEY);
+      setCtrl(r);
+    })().catch((e) => setCtrl({ ok: false, error: String(e) }));
   }, [who]);
 
   useEffect(() => () => stopAudio(), []);
@@ -94,7 +106,7 @@ function Recorder() {
       if (blob.size < 2000 || !idRef.current) return;
       setPending((n) => n + 1);
       try {
-        await chunk({ data: { deviceToken: token, id: idRef.current, audio: await blobToB64(blob), mime } });
+        await chunk({ data: { deviceToken: token, accessToken: await accessToken(), id: idRef.current, audio: await blobToB64(blob), mime } });
       } catch (e) { toast.error((e as Error).message); }
       finally { setPending((n) => n - 1); }
     };
@@ -119,7 +131,7 @@ function Recorder() {
   async function onStart() {
     setBusy(true);
     try {
-      const r = await start({ data: { deviceToken: token, title, type, lang, consent } });
+      const r = await start({ data: { deviceToken: token, accessToken: await accessToken(), title, type, lang, consent } });
       await startAudio(r.id);
       refetch();
     } catch (e) { toast.error((e as Error).message); }
@@ -129,14 +141,14 @@ function Recorder() {
   async function onPause() {
     if (!active) return;
     stopAudio();
-    await setStatus({ data: { deviceToken: token, id: active.id, status: "paused" } }).catch((e) => toast.error(e.message));
+    await setStatus({ data: { deviceToken: token, accessToken: await accessToken(), id: active.id, status: "paused" } }).catch((e) => toast.error(e.message));
     refetch();
   }
 
   async function onResume() {
     if (!active) return;
     try {
-      await setStatus({ data: { deviceToken: token, id: active.id, status: "live" } });
+      await setStatus({ data: { deviceToken: token, accessToken: await accessToken(), id: active.id, status: "live" } });
       await startAudio(active.id);
       refetch();
     } catch (e) { toast.error((e as Error).message); }
@@ -146,7 +158,7 @@ function Recorder() {
     if (!active || !confirm("Terminer la célébration et générer le résumé ?")) return;
     stopAudio();
     setBusy(true);
-    try { await end({ data: { deviceToken: token, id: active.id } }); toast.success("Célébration terminée"); }
+    try { await end({ data: { deviceToken: token, accessToken: await accessToken(), id: active.id } }); toast.success("Célébration terminée"); }
     catch (e) { toast.error((e as Error).message); }
     setBusy(false);
     refetch();
@@ -155,9 +167,9 @@ function Recorder() {
   if (!ctrl) return <Loader2 className="mx-auto mt-20 h-6 w-6 animate-spin" />;
   if (!ctrl.ok) return (
     <div className="mx-auto max-w-sm space-y-4 py-16 text-center">
-      <p className="font-display text-3xl">Appareil non autorisé</p>
+      <p className="font-display text-3xl">Connexion requise</p>
       <p className="text-muted-foreground">{ctrl.error}</p>
-      <div className="flex justify-center gap-3"><Button asChild><Link to="/appareil">Appairer</Link></Button><Button asChild variant="outline"><Link to="/auth">Connexion admin</Link></Button></div>
+      <div className="flex justify-center gap-3"><Button asChild><Link to="/auth">Connexion admin</Link></Button></div>
     </div>
   );
 
