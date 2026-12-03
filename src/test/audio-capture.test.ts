@@ -35,4 +35,13 @@ describe("Audio source capture", () => {
     await expect(captureAudio("display")).rejects.toThrow("Aucun son partagé");
     expect(stop).toHaveBeenCalledOnce();
   });
+
+  it("falls back to the microphone when tab audio sharing is unavailable", async () => {
+    const stream = { getAudioTracks: () => [{ kind: "audio" }], getTracks: () => [] } as unknown as MediaStream;
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+    getUserMedia.mockResolvedValue(stream);
+
+    await expect(captureAudio("display")).resolves.toBe(stream);
+    expect(getUserMedia).toHaveBeenCalledOnce();
+  });
 });

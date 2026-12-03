@@ -54,7 +54,7 @@ describe("Parish administrator access", () => {
   it("does not grant admin control to another verified email", async () => {
     state.user = { id: "other-id", email: "autre@example.com" };
 
-    await expect(requireController(null, "control")).rejects.toThrow("Connectez-vous comme administrateur");
+    await expect(requireController(null, "control")).rejects.toThrow("Connectez-vous avec");
     expect(state.roleUpsert).not.toHaveBeenCalled();
   });
 

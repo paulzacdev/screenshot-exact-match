@@ -8,7 +8,8 @@ import { whoAmIController, startCelebration, setCelebrationStatus, transcribeChu
 import { activeCelebrationQuery } from "@/lib/queries";
 import { DEVICE_TOKEN_KEY } from "@/lib/types";
 import { supabase } from "@/integrations/supabase/client";
-import { captureAudio, type AudioSource } from "@/lib/audio";
+import { captureAudio, canShareTabAudio, type AudioSource } from "@/lib/audio";
+import { getAccessToken } from "@/lib/session";
 import { TranscriptLive } from "@/components/TranscriptLive";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,10 +41,7 @@ function blobToB64(b: Blob) {
   });
 }
 
-async function accessToken() {
-  const { data } = await supabase.auth.getSession();
-  return data.session?.access_token ?? null;
-}
+const accessToken = () => getAccessToken(1500);
 
 function Recorder() {
   const who = useServerFn(whoAmIController);
@@ -59,6 +57,9 @@ function Recorder() {
   const [type, setType] = useState("Messe du vendredi");
   const [lang, setLang] = useState<"fr" | "ar">("fr");
   const [source, setSource] = useState<AudioSource>("display");
+  const [tabAudio, setTabAudio] = useState(true);
+  const [liveSource, setLiveSource] = useState<AudioSource>("display");
+  const [checkKey, setCheckKey] = useState(0);
   const [consent, setConsent] = useState(false);
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -70,16 +71,35 @@ function Recorder() {
   const idRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const ok = canShareTabAudio();
+    setTabAudio(ok);
+    if (!ok) setSource("microphone");
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setCtrl(null);
     (async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+      // Wait for a session that is still loading so the admin is never wrongly refused.
+      const at = await getAccessToken();
       // A signed-in admin never uses a (possibly stale) device code.
-      const tk = session ? null : localStorage.getItem(DEVICE_TOKEN_KEY);
-      setToken(tk);
-      const r = await who({ data: { deviceToken: tk, accessToken: session?.access_token ?? null } });
+      const tk = at ? null : localStorage.getItem(DEVICE_TOKEN_KEY);
+      const r = await who({ data: { deviceToken: tk, accessToken: at } });
+      if (cancelled) return;
       if (!r.ok && tk) localStorage.removeItem(DEVICE_TOKEN_KEY);
+      setToken(r.ok ? tk : null);
       setCtrl(r);
-    })().catch((e) => setCtrl({ ok: false, error: String(e) }));
-  }, [who]);
+    })().catch((e) => !cancelled && setCtrl({ ok: false, error: (e as Error).message ?? String(e) }));
+    return () => { cancelled = true; };
+  }, [who, checkKey]);
+
+  // Re-check as soon as a sign-in completes in this tab.
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") setCheckKey((k) => k + 1);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
 
   useEffect(() => () => stopAudio(), []);
 
@@ -117,7 +137,9 @@ function Recorder() {
   async function startAudio(id: string) {
     idRef.current = id;
     streamRef.current = await captureAudio(source);
-    if (source === "display") {
+    const usedSource: AudioSource = streamRef.current.getVideoTracks().length ? "display" : "microphone";
+    setLiveSource(usedSource);
+    if (usedSource === "display") {
       streamRef.current.getVideoTracks().forEach((track) => track.addEventListener("ended", () => {
         stopAudio();
         toast.message("Partage arrêté. Cliquez sur Reprendre pour choisir de nouveau le son.");
@@ -169,7 +191,10 @@ function Recorder() {
     <div className="mx-auto max-w-sm space-y-4 py-16 text-center">
       <p className="font-display text-3xl">Connexion requise</p>
       <p className="text-muted-foreground">{ctrl.error}</p>
-      <div className="flex justify-center gap-3"><Button asChild><Link to="/auth">Connexion admin</Link></Button></div>
+      <div className="flex justify-center gap-3">
+        <Button onClick={() => setCheckKey((k) => k + 1)}>Réessayer</Button>
+        <Button asChild variant="outline"><Link to="/auth">Se connecter</Link></Button>
+      </div>
     </div>
   );
 
@@ -186,15 +211,16 @@ function Recorder() {
           <Input placeholder="Type de célébration" value={type} onChange={(e) => setType(e.target.value)} />
           <div className="space-y-2 rounded-xl border border-border bg-background/60 p-4">
             <p className="flex items-center gap-2 text-sm font-semibold"><AudioLines className="h-4 w-4 text-gold" />Source du son</p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Button type="button" variant={source === "display" ? "default" : "outline"} onClick={() => setSource("display")}>
+            <div className={`grid grid-cols-1 gap-2 ${tabAudio ? "sm:grid-cols-2" : ""}`}>
+              {tabAudio && <Button type="button" variant={source === "display" ? "default" : "outline"} onClick={() => setSource("display")}>
                 <MonitorUp className="me-2 h-4 w-4" />Onglet ou écran
-              </Button>
+              </Button>}
               <Button type="button" variant={source === "microphone" ? "default" : "outline"} onClick={() => setSource("microphone")}>
                 <Mic className="me-2 h-4 w-4" />Microphone
               </Button>
             </div>
-            {source === "display" && <p className="text-sm font-medium text-muted-foreground">Aucun micro nécessaire : choisissez l’onglet qui joue l’homélie et cochez « Partager l’audio de l’onglet ».</p>}
+            {!tabAudio && <p className="text-sm font-medium text-muted-foreground">Sur cet appareil, le son est capté par le micro : placez le téléphone près du haut-parleur ou du prêtre.</p>}
+            {tabAudio && source === "display" && <p className="text-sm font-medium text-muted-foreground">Aucun micro nécessaire : choisissez l’onglet qui joue l’homélie et cochez « Partager l’audio de l’onglet ».</p>}
           </div>
           <div className="flex gap-2">
             {(["fr", "ar"] as const).map((l) => (
@@ -212,7 +238,7 @@ function Recorder() {
           <p className="font-display text-2xl">{active.title}</p>
           <p className="flex items-center gap-2 text-sm">
             <span className={`h-2.5 w-2.5 rounded-full ${recording ? "animate-pulse bg-live" : "bg-muted-foreground"}`} />
-            {recording ? (source === "display" ? "Son partagé actif" : "Micro actif") : active.status === "paused" ? "En pause" : "Capture coupée — reprenez pour continuer"}
+            {recording ? (liveSource === "display" ? "Son partagé actif" : "Micro actif") : active.status === "paused" ? "En pause" : "Capture coupée — reprenez pour continuer"}
             {pending > 0 && <span className="text-muted-foreground">· {pending} segment(s) en cours</span>}
           </p>
           <div className="flex flex-wrap gap-2">

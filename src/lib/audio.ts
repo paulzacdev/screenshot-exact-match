@@ -1,16 +1,19 @@
 export type AudioSource = "display" | "microphone";
 
-/** Capture tab/system audio when available, with microphone as an explicit option. */
-export async function captureAudio(source: AudioSource): Promise<MediaStream> {
-  if (source === "microphone") {
-    return navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true },
-    });
-  }
+/** Phones and some browsers cannot share tab audio; they only offer the microphone. */
+export function canShareTabAudio() {
+  return typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function";
+}
 
-  if (!navigator.mediaDevices?.getDisplayMedia) {
-    throw new Error("Le partage du son n'est pas disponible ici. Utilisez Chrome sur ordinateur et choisissez un onglet avec son.");
-  }
+function microphone() {
+  return navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
+  });
+}
+
+/** Capture tab/system audio when available; otherwise fall back to the microphone instead of blocking. */
+export async function captureAudio(source: AudioSource): Promise<MediaStream> {
+  if (source === "microphone" || !canShareTabAudio()) return microphone();
 
   const stream = await navigator.mediaDevices.getDisplayMedia({
     video: true,
