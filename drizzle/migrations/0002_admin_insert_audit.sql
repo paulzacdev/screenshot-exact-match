@@ -1,0 +1,1 @@
+create policy "admins insert audit" on public.audit_log for insert to authenticated with check ((select public.has_role((select auth.uid()), 'admin')));

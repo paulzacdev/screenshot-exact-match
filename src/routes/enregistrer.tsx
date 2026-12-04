@@ -3,12 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AudioLines, Mic, MonitorUp, Pause, Play, Square, Loader2 } from "lucide-react";
+import { AudioLines, FileAudio, Mic, MonitorUp, Pause, Play, Square, Loader2 } from "lucide-react";
 import { whoAmIController, startCelebration, setCelebrationStatus, transcribeChunk, endCelebration } from "@/lib/parish.functions";
 import { activeCelebrationQuery } from "@/lib/queries";
 import { DEVICE_TOKEN_KEY } from "@/lib/types";
 import { supabase } from "@/integrations/supabase/client";
-import { captureAudio, canShareTabAudio, type AudioSource } from "@/lib/audio";
+import { captureAudio, canShareTabAudio, canCaptureFile, type AudioSource, type Capture } from "@/lib/audio";
 import { getAccessToken } from "@/lib/session";
 import { TranscriptLive } from "@/components/TranscriptLive";
 import { Button } from "@/components/ui/button";
@@ -58,6 +58,8 @@ function Recorder() {
   const [lang, setLang] = useState<"fr" | "ar">("fr");
   const [source, setSource] = useState<AudioSource>("display");
   const [tabAudio, setTabAudio] = useState(true);
+  const [fileAudio, setFileAudio] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
   const [liveSource, setLiveSource] = useState<AudioSource>("display");
   const [checkKey, setCheckKey] = useState(0);
   const [consent, setConsent] = useState(false);
@@ -68,11 +70,13 @@ function Recorder() {
   const streamRef = useRef<MediaStream | null>(null);
   const recRef = useRef<MediaRecorder | null>(null);
   const loopRef = useRef(false);
+  const stopSourceRef = useRef<(() => void) | null>(null);
   const idRef = useRef<string | null>(null);
 
   useEffect(() => {
     const ok = canShareTabAudio();
     setTabAudio(ok);
+    setFileAudio(canCaptureFile());
     if (!ok) setSource("microphone");
   }, []);
 
@@ -107,6 +111,8 @@ function Recorder() {
     loopRef.current = false;
     recRef.current?.state === "recording" && recRef.current.stop();
     streamRef.current?.getTracks().forEach((t) => t.stop());
+    stopSourceRef.current?.();
+    stopSourceRef.current = null;
     streamRef.current = null;
     setRecording(false);
   }
@@ -134,17 +140,20 @@ function Recorder() {
     setTimeout(() => rec.state === "recording" && rec.stop(), CHUNK_MS);
   }
 
-  async function startAudio(id: string) {
+  // Sound is captured first, inside the click, so the browser does not refuse for lack of a gesture.
+  function acquire() { return captureAudio(source, file); }
+
+  function startAudio(id: string, cap: Capture) {
     idRef.current = id;
-    streamRef.current = await captureAudio(source);
-    const usedSource: AudioSource = streamRef.current.getVideoTracks().length ? "display" : "microphone";
-    setLiveSource(usedSource);
-    if (usedSource === "display") {
-      streamRef.current.getVideoTracks().forEach((track) => track.addEventListener("ended", () => {
-        stopAudio();
-        toast.message("Partage arrêté. Cliquez sur Reprendre pour choisir de nouveau le son.");
-      }, { once: true }));
-    }
+    streamRef.current = cap.stream;
+    stopSourceRef.current = cap.stop ?? null;
+    setLiveSource(cap.used);
+    if (cap.note) toast.message(cap.note);
+    const ended = cap.used === "display" ? cap.stream.getVideoTracks() : cap.used === "file" ? cap.stream.getAudioTracks() : [];
+    ended.forEach((track) => track.addEventListener("ended", () => {
+      stopAudio();
+      toast.message(cap.used === "file" ? "Fichier terminé. Cliquez sur Terminer pour générer le résumé." : "Partage arrêté. Cliquez sur Reprendre pour choisir de nouveau le son.");
+    }, { once: true }));
     loopRef.current = true;
     setRecording(true);
     recordOne();
@@ -152,11 +161,18 @@ function Recorder() {
 
   async function onStart() {
     setBusy(true);
+    let cap: Capture | null = null;
     try {
+      cap = await acquire();
       const r = await start({ data: { deviceToken: token, accessToken: await accessToken(), title, type, lang, consent } });
-      await startAudio(r.id);
+      startAudio(r.id, cap);
+      cap = null;
       refetch();
-    } catch (e) { toast.error((e as Error).message); }
+    } catch (e) {
+      cap?.stream.getTracks().forEach((t) => t.stop());
+      cap?.stop?.();
+      toast.error((e as Error).message);
+    }
     setBusy(false);
   }
 
@@ -170,8 +186,9 @@ function Recorder() {
   async function onResume() {
     if (!active) return;
     try {
+      const cap = await acquire();
       await setStatus({ data: { deviceToken: token, accessToken: await accessToken(), id: active.id, status: "live" } });
-      await startAudio(active.id);
+      startAudio(active.id, cap);
       refetch();
     } catch (e) { toast.error((e as Error).message); }
   }
@@ -211,15 +228,20 @@ function Recorder() {
           <Input placeholder="Type de célébration" value={type} onChange={(e) => setType(e.target.value)} />
           <div className="space-y-2 rounded-xl border border-border bg-background/60 p-4">
             <p className="flex items-center gap-2 text-sm font-semibold"><AudioLines className="h-4 w-4 text-gold" />Source du son</p>
-            <div className={`grid grid-cols-1 gap-2 ${tabAudio ? "sm:grid-cols-2" : ""}`}>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {tabAudio && <Button type="button" variant={source === "display" ? "default" : "outline"} onClick={() => setSource("display")}>
                 <MonitorUp className="me-2 h-4 w-4" />Onglet ou écran
               </Button>}
               <Button type="button" variant={source === "microphone" ? "default" : "outline"} onClick={() => setSource("microphone")}>
                 <Mic className="me-2 h-4 w-4" />Microphone
               </Button>
+              {fileAudio && <Button type="button" variant={source === "file" ? "default" : "outline"} onClick={() => setSource("file")}>
+                <FileAudio className="me-2 h-4 w-4" />Fichier audio/vidéo
+              </Button>}
             </div>
-            {!tabAudio && <p className="text-sm font-medium text-muted-foreground">Sur cet appareil, le son est capté par le micro : placez le téléphone près du haut-parleur ou du prêtre.</p>}
+            {source === "file" && <Input type="file" accept="audio/*,video/*" aria-label="Fichier audio ou vidéo" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />}
+            {!tabAudio && source === "microphone" && <p className="text-sm font-medium text-muted-foreground">Les téléphones ne laissent aucun site capter leur son interne : le micro écoute le haut-parleur ou le prêtre. Pour un enregistrement déjà fait, choisissez « Fichier audio/vidéo ».</p>}
+            {source === "file" && <p className="text-sm font-medium text-muted-foreground">Le fichier est lu et transcrit en direct, sans micro.</p>}
             {tabAudio && source === "display" && <p className="text-sm font-medium text-muted-foreground">Aucun micro nécessaire : choisissez l’onglet qui joue l’homélie et cochez « Partager l’audio de l’onglet ».</p>}
           </div>
           <div className="flex gap-2">
@@ -231,14 +253,14 @@ function Recorder() {
             <Checkbox checked={consent} onCheckedChange={(v) => setConsent(!!v)} className="mt-0.5" />
             Le célébrant consent à la transcription de l'homélie. L'audio n'est pas conservé.
           </label>
-          <Button size="lg" className="w-full" disabled={!consent || busy} onClick={onStart}><AudioLines className="me-2 h-4 w-4" />Démarrer la transcription</Button>
+          <Button size="lg" className="w-full" disabled={!consent || busy || (source === "file" && !file)} onClick={onStart}><AudioLines className="me-2 h-4 w-4" />Démarrer la transcription</Button>
         </div>
       ) : (
         <div className="space-y-4 rounded-2xl border border-border bg-card p-6">
           <p className="font-display text-2xl">{active.title}</p>
           <p className="flex items-center gap-2 text-sm">
             <span className={`h-2.5 w-2.5 rounded-full ${recording ? "animate-pulse bg-live" : "bg-muted-foreground"}`} />
-            {recording ? (liveSource === "display" ? "Son partagé actif" : "Micro actif") : active.status === "paused" ? "En pause" : "Capture coupée — reprenez pour continuer"}
+            {recording ? (liveSource === "display" ? "Son partagé actif" : liveSource === "file" ? "Lecture du fichier en cours" : "Micro actif") : active.status === "paused" ? "En pause" : "Capture coupée — reprenez pour continuer"}
             {pending > 0 && <span className="text-muted-foreground">· {pending} segment(s) en cours</span>}
           </p>
           <div className="flex flex-wrap gap-2">

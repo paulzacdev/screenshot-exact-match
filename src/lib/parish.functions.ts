@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireController, requireAdmin, admin, audit, sha256, canControlCelebration, type Controller } from "./control.server";
+import { requireController, requireAdmin, getAdminUser, admin, audit, sha256, canControlCelebration, type Controller } from "./control.server";
 import { aiText, transcribeAudio, translate, extractJson, SUMMARY_INSTRUCTIONS } from "./ai.server";
 import type { Summary } from "./types";
 import { PRIMARY_ADMIN_EMAIL } from "./types";
@@ -10,8 +10,8 @@ function owns(c: Controller, cel: { controller_device_id: string | null; control
   return canControlCelebration(c, cel);
 }
 
-async function loadOwned(id: string, c: Controller) {
-  const db = await admin();
+async function loadOwned(id: string, c: Controller, accessToken?: string | null) {
+  const db = await admin(accessToken);
   const { data: cel } = await db.from("celebrations").select("*").eq("id", id).maybeSingle();
   if (!cel) throw new Error("Célébration introuvable");
   if (!owns(c, cel)) throw new Error("Un autre appareil contrôle cette session");
@@ -34,13 +34,13 @@ export const startCelebration = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     if (!data.consent) throw new Error("Le consentement à l'enregistrement est requis");
     const c = await requireController(data.deviceToken, "control", data.accessToken);
-    const db = await admin();
+    const db = await admin(data.accessToken);
     const { data: active } = await db.from("celebrations").select("*").in("status", ["live", "paused"]).maybeSingle();
     if (active) {
       if (owns(c, active)) return { id: active.id };
       if (!(data.force && c.kind === "admin")) throw new Error("Une session est déjà contrôlée par un autre appareil");
       await db.from("celebrations").update({ controller_device_id: null, controller_user_id: c.id }).eq("id", active.id);
-      await audit(c.label, "session.takeover", { id: active.id });
+      await audit(c.label, "session.takeover", { id: active.id }, data.accessToken);
       return { id: active.id };
     }
     const { data: cel, error } = await db.from("celebrations").insert({
@@ -52,7 +52,7 @@ export const startCelebration = createServerFn({ method: "POST" })
       controller_user_id: c.kind === "admin" ? c.id : null,
     }).select("id").single();
     if (error) throw new Error(error.message);
-    await audit(c.label, "session.start", { id: cel.id });
+    await audit(c.label, "session.start", { id: cel.id }, data.accessToken);
     return { id: cel.id };
   });
 
@@ -60,8 +60,8 @@ export const setCelebrationStatus = createServerFn({ method: "POST" })
   .inputValidator((d: Tok & { id: string; status: "live" | "paused" }) => d)
   .handler(async ({ data }) => {
     const c = await requireController(data.deviceToken, "control", data.accessToken);
-    await loadOwned(data.id, c);
-    const db = await admin();
+    await loadOwned(data.id, c, data.accessToken);
+    const db = await admin(data.accessToken);
     await db.from("celebrations").update({ status: data.status }).eq("id", data.id);
     return { ok: true };
   });
@@ -73,7 +73,7 @@ export const transcribeChunk = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }) => {
     const c = await requireController(data.deviceToken, "transcribe", data.accessToken);
-    const cel = await loadOwned(data.id, c);
+    const cel = await loadOwned(data.id, c, data.accessToken);
     if (cel.status !== "live") return { text: "" };
     const bytes = Uint8Array.from(atob(data.audio), (ch) => ch.charCodeAt(0));
     const text = await transcribeAudio(bytes, data.mime, cel.source_lang);
@@ -82,7 +82,7 @@ export const transcribeChunk = createServerFn({ method: "POST" })
     const other = src === "fr" ? "ar" : "fr";
     let tr: string | null = null;
     try { tr = await translate(text, other); } catch { tr = null; }
-    const db = await admin();
+    const db = await admin(data.accessToken);
     const { count } = await db.from("segments").select("id", { count: "exact", head: true }).eq("celebration_id", data.id);
     await db.from("segments").insert({
       celebration_id: data.id,
@@ -95,7 +95,7 @@ export const transcribeChunk = createServerFn({ method: "POST" })
   });
 
 async function generateSummary(id: string) {
-  const db = await admin();
+  const db = await admin(data.accessToken);
   await db.from("celebrations").update({ summary_status: "generating" }).eq("id", id);
   const { data: segs } = await db.from("segments").select("text").eq("celebration_id", id).order("seq");
   const transcript = (segs ?? []).map((s) => s.text).join("\n");
@@ -122,11 +122,11 @@ export const endCelebration = createServerFn({ method: "POST" })
   .inputValidator((d: Tok & { id: string }) => d)
   .handler(async ({ data }) => {
     const c = await requireController(data.deviceToken, "control", data.accessToken);
-    await loadOwned(data.id, c);
-    const db = await admin();
+    await loadOwned(data.id, c, data.accessToken);
+    const db = await admin(data.accessToken);
     await db.from("celebrations").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", data.id);
-    await audit(c.label, "session.end", { id: data.id });
-    await generateSummary(data.id);
+    await audit(c.label, "session.end", { id: data.id }, data.accessToken);
+    await generateSummary(data.id, data.accessToken);
     return { ok: true };
   });
 
@@ -213,21 +213,10 @@ export const revokeDevice = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Idempotently repair the sole parish administrator's role after sign-in. */
+/** Confirms the sole parish administrator after sign-in (repairs the role where the server can). */
 export const ensurePrimaryAdmin = createServerFn({ method: "POST" }).handler(async () => {
-  const { getRequestHeader } = await import("@tanstack/react-start/server");
-  const auth = getRequestHeader("authorization");
-  if (!auth?.startsWith("Bearer ")) throw new Error("Connexion requise");
-  const db = await admin();
-  const { data: u } = await db.auth.getUser(auth.slice(7));
-  if (!u.user || u.user.email?.trim().toLowerCase() !== PRIMARY_ADMIN_EMAIL) {
-    throw new Error("Ce compte n'est pas l'administrateur de la paroisse");
-  }
-  const { error } = await db.from("user_roles").upsert(
-    { user_id: u.user.id, role: "admin" },
-    { onConflict: "user_id,role" },
-  );
-  if (error) throw new Error(error.message);
-  await audit(u.user.email ?? u.user.id, "admin.verified", {});
+  const u = await getAdminUser();
+  if (!u) throw new Error("Ce compte n'est pas l'administrateur de la paroisse");
+  await audit(u.email ?? u.id, "admin.verified", {});
   return { ok: true };
 });

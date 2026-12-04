@@ -40,7 +40,47 @@ function outText(r: unknown): string {
     .join("");
 }
 
+const CF_TEXT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+/** Direct Cloudflare access with the parish's own token (used on Netlify, where Lovable keys do not exist). */
+function directCloudflare() {
+  const token = process.env["CLOUDFLARE_API_TOKEN"];
+  if (!token) return null;
+  return { token, account: process.env["CLOUDFLARE_ACCOUNT_ID"] || CF_ACCOUNT_ID };
+}
+
+async function cfRun(model: string, payload: unknown) {
+  const lk = process.env["LOVABLE_API_KEY"], ck = process.env["CLOUDFLARE_API_KEY"];
+  const direct = lk && ck ? null : directCloudflare();
+  let url: string, headers: Record<string, string>;
+  if (direct) {
+    url = `https://api.cloudflare.com/client/v4/accounts/${direct.account}/ai/run/${model}`;
+    headers = { Authorization: `Bearer ${direct.token}`, "Content-Type": "application/json" };
+  } else if (lk && ck) {
+    const base = (process.env["CONNECTOR_GATEWAY_BASE_URL"] ?? "https://connector-gateway.lovable.dev").replace(/\/$/, "");
+    url = `${base}/cloudflare/client/v4/accounts/${CF_ACCOUNT_ID}/ai/run/${model}`;
+    headers = { Authorization: `Bearer ${lk}`, "X-Connection-Api-Key": ck, "Content-Type": "application/json" };
+  } else {
+    throw new AiError(500, "Connexion Cloudflare manquante : ajoutez CLOUDFLARE_API_TOKEN sur le serveur.");
+  }
+  const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(payload) });
+  const body = await res.text();
+  if (!res.ok) {
+    console.error(`Cloudflare ${model} [${res.status}]: ${body}`);
+    if (res.status === 429) throw new AiError(429, "Trop de requêtes, réessayez dans un instant.");
+    throw new AiError(res.status, `Service Cloudflare en échec (${res.status})`);
+  }
+  return JSON.parse(body) as { result?: { text?: string; response?: string } };
+}
+
 export async function aiText(instructions: string, prompt: string, effort: "low" | "medium" = "low") {
+  if (!process.env["LOVABLE_API_KEY"] && directCloudflare()) {
+    const j = await cfRun(CF_TEXT_MODEL, {
+      messages: [{ role: "system", content: instructions }, { role: "user", content: prompt }],
+      max_tokens: 4096,
+    });
+    return (j.result?.response ?? "").trim();
+  }
   try {
     const r = await generateResponse({
       model: "openai/gpt-6-astra",
@@ -61,23 +101,9 @@ export function toBase64(bytes: Uint8Array) {
   return btoa(bin);
 }
 
-/** Cloudflare Workers AI Whisper (whisper-large-v3-turbo) via the connector gateway; audio sent as base64. */
+/** Cloudflare Workers AI Whisper (whisper-large-v3-turbo); audio sent as base64. */
 export async function transcribeAudio(bytes: Uint8Array, _mime: string, lang?: string) {
-  const lk = process.env["LOVABLE_API_KEY"], ck = process.env["CLOUDFLARE_API_KEY"];
-  if (!lk || !ck) throw new AiError(500, "Connexion Cloudflare manquante");
-  const base = (process.env["CONNECTOR_GATEWAY_BASE_URL"] ?? "https://connector-gateway.lovable.dev").replace(/\/$/, "");
-  const res = await fetch(`${base}/cloudflare/client/v4/accounts/${CF_ACCOUNT_ID}/ai/run/${CF_WHISPER}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${lk}`, "X-Connection-Api-Key": ck, "Content-Type": "application/json" },
-    body: JSON.stringify({ audio: toBase64(bytes), task: "transcribe", language: lang === "ar" ? "ar" : "fr", vad_filter: true }),
-  });
-  const body = await res.text();
-  if (!res.ok) {
-    console.error(`Cloudflare Whisper [${res.status}]: ${body}`);
-    if (res.status === 429) throw new AiError(429, "Trop de requêtes de transcription, réessayez dans un instant.");
-    throw new AiError(res.status, `Transcription Cloudflare échouée (${res.status})`);
-  }
-  const j = JSON.parse(body) as { success?: boolean; result?: { text?: string } };
+  const j = await cfRun(CF_WHISPER, { audio: toBase64(bytes), task: "transcribe", language: lang === "ar" ? "ar" : "fr", vad_filter: true });
   return (j.result?.text ?? "").trim();
 }
 
