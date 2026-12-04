@@ -94,8 +94,8 @@ export const transcribeChunk = createServerFn({ method: "POST" })
     return { text };
   });
 
-async function generateSummary(id: string) {
-  const db = await admin(data.accessToken);
+async function generateSummary(id: string, accessToken?: string | null) {
+  const db = await admin(accessToken);
   await db.from("celebrations").update({ summary_status: "generating" }).eq("id", id);
   const { data: segs } = await db.from("segments").select("text").eq("celebration_id", id).order("seq");
   const transcript = (segs ?? []).map((s) => s.text).join("\n");
