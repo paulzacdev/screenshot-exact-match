@@ -31,19 +31,28 @@ function AuthPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (mode === "up" && !isAdminEmail(email)) {
-      toast.error("La création de compte est réservée aux administrateurs. Les fidèles n'ont pas besoin de compte.");
-      return;
-    }
     setBusy(true);
-    const { data, error } = mode === "in"
-      ? await supabase.auth.signInWithPassword({ email, password: pw })
-      : await supabase.auth.signUp({ email, password: pw, options: { emailRedirectTo: `${window.location.origin}/admin` } });
-    setBusy(false);
-    if (error) { toast.error(error.message); return; }
-    qc.removeQueries({ queryKey: ["me"] });
-    if (mode === "up" && !data.session) { toast.success("Vérifiez votre e-mail pour confirmer le compte."); return; }
-    nav({ to: "/admin" });
+    try {
+      if (mode === "up") {
+        const { data: allowed, error: checkError } = await supabase.rpc("is_allowed_admin_email", { _email: email });
+        if (checkError) throw new Error("Impossible de vérifier cette adresse. Réessayez.");
+        if (!allowed) {
+          toast.error("La création de compte est réservée aux adresses administrateur autorisées. Les fidèles n'ont pas besoin de compte.");
+          return;
+        }
+      }
+      const { data, error } = mode === "in"
+        ? await supabase.auth.signInWithPassword({ email, password: pw })
+        : await supabase.auth.signUp({ email, password: pw, options: { emailRedirectTo: `${window.location.origin}/admin` } });
+      if (error) { toast.error(error.message); return; }
+      qc.removeQueries({ queryKey: ["me"] });
+      if (mode === "up" && !data.session) { toast.success("Vérifiez votre e-mail pour confirmer le compte."); return; }
+      nav({ to: "/admin" });
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { canControlCelebration, requireController } from "../lib/control.server";
-import { PRIMARY_ADMIN_EMAIL } from "../lib/types";
+
+const PRIMARY_ADMIN_EMAIL = "zacpaul437@gmail.com";
 
 const state = vi.hoisted(() => ({
   authorization: undefined as string | undefined,
   user: null as null | { id: string; email: string },
+  allowedEmails: [] as string[],
   roleUpsert: vi.fn(),
   deviceMaybeSingle: vi.fn(),
   deviceUpdate: vi.fn(),

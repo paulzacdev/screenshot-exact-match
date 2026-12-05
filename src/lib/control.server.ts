@@ -45,16 +45,27 @@ export function canControlCelebration(c: Controller, cel: { controller_device_id
   return cel.controller_device_id === c.id;
 }
 
-/** The sole admin, verified from its bearer token. A missing role row is repaired without blocking transcription. */
+/** An allowed admin, verified from its bearer token and the database allowlist. */
 export async function getAdminUser(accessToken?: string | null) {
   const jwt = bearer(accessToken);
   if (!jwt) return null;
   const db = await admin(jwt);
   const { data } = await db.auth.getUser(jwt);
   const user = data.user;
-  if (!user || !isAdminEmail(user.email)) return null;
-  // Without the private key the role cannot be written here; the existing admin role row is used.
-  if (!hasServiceKey()) return user;
+  if (!user?.email) return null;
+  const { data: allowed, error: allowError } = await db.rpc("is_allowed_admin_email", { _email: user.email });
+  if (allowError || !allowed) {
+    if (allowError) console.error("Impossible de vérifier l'adresse administrateur", allowError);
+    return null;
+  }
+  if (!hasServiceKey()) {
+    const { data: claimed, error: claimError } = await db.rpc("claim_admin_role");
+    if (claimError || !claimed) {
+      if (claimError) console.error("Impossible de confirmer le rôle administrateur", claimError);
+      return null;
+    }
+    return user;
+  }
   const { error } = await db.from("user_roles").upsert(
     { user_id: user.id, role: "admin" },
     { onConflict: "user_id,role" },

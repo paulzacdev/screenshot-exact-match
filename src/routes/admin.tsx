@@ -35,8 +35,10 @@ function useAdminState() {
     queryFn: async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return { user: null, isAdmin: false };
-      const { data } = await supabase.from("user_roles").select("id").eq("user_id", user.id).eq("role", "admin").maybeSingle();
-      const isAdmin = isAdminEmail(user.email);
+      const { data: isAdmin, error: allowError } = await supabase.rpc("is_allowed_admin_email", { _email: user.email ?? "" });
+      if (allowError) throw allowError;
+      const { data, error: roleError } = await supabase.from("user_roles").select("id").eq("user_id", user.id).eq("role", "admin").maybeSingle();
+      if (roleError) throw roleError;
       return { user, isAdmin, hasRole: !!data };
     },
     staleTime: 0,
