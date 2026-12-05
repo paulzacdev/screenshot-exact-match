@@ -63,6 +63,7 @@ function Recorder() {
   const [liveSource, setLiveSource] = useState<AudioSource>("display");
   const [checkKey, setCheckKey] = useState(0);
   const [consent, setConsent] = useState(false);
+  const [launchCode, setLaunchCode] = useState("");
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(0);
@@ -160,11 +161,12 @@ function Recorder() {
   }
 
   async function onStart() {
+    if (launchCode.trim() !== "2033") { toast.error("Code de lancement incorrect"); return; }
     setBusy(true);
     let cap: Capture | null = null;
     try {
       cap = await acquire();
-      const r = await start({ data: { deviceToken: token, accessToken: await accessToken(), title, type, lang, consent } });
+      const r = await start({ data: { deviceToken: token, accessToken: await accessToken(), title, type, lang, consent, launchCode } });
       startAudio(r.id, cap);
       cap = null;
       refetch();
@@ -252,6 +254,9 @@ function Recorder() {
           <label className="flex items-start gap-3 text-sm">
             <Checkbox checked={consent} onCheckedChange={(v) => setConsent(!!v)} className="mt-0.5" />
             Le célébrant consent à la transcription de l'homélie. L'audio n'est pas conservé.
+          </label>
+          <label className="block text-sm font-medium">Code de lancement
+            <input type="password" inputMode="numeric" autoComplete="off" value={launchCode} onChange={(e) => setLaunchCode(e.target.value)} placeholder="••••" className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-base" />
           </label>
           <Button size="lg" className="w-full" disabled={!consent || busy || (source === "file" && !file)} onClick={onStart}><AudioLines className="me-2 h-4 w-4" />Démarrer la transcription</Button>
         </div>

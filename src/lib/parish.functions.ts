@@ -29,8 +29,9 @@ export const whoAmIController = createServerFn({ method: "POST" })
   });
 
 export const startCelebration = createServerFn({ method: "POST" })
-  .inputValidator((d: Tok & { title: string; type: string; lang: "fr" | "ar"; consent: boolean; force?: boolean }) => d)
+  .inputValidator((d: Tok & { title: string; type: string; lang: "fr" | "ar"; consent: boolean; force?: boolean; launchCode?: string }) => d)
   .handler(async ({ data }) => {
+    if ((data.launchCode ?? "").trim() !== "2033") throw new Error("Code de lancement incorrect");
     if (!data.consent) throw new Error("Le consentement à l'enregistrement est requis");
     const c = await requireController(data.deviceToken, "control", data.accessToken);
     const db = await admin(data.accessToken);
