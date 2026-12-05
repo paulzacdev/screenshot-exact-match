@@ -2,7 +2,7 @@
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { PRIMARY_ADMIN_EMAIL } from "./types";
+import { isAdminEmail, PRIMARY_ADMIN_EMAIL } from "./types";
 
 export async function sha256(s: string) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -53,7 +53,7 @@ export async function getAdminUser(accessToken?: string | null) {
   const db = await admin(jwt);
   const { data } = await db.auth.getUser(jwt);
   const user = data.user;
-  if (!user || user.email?.trim().toLowerCase() !== PRIMARY_ADMIN_EMAIL) return null;
+  if (!user || !isAdminEmail(user.email)) return null;
   // Without the private key the role cannot be written here; the existing admin role row is used.
   if (!hasServiceKey()) return user;
   const { error } = await db.from("user_roles").upsert(
@@ -79,13 +79,13 @@ export async function requireController(deviceToken?: string | null, need: "tran
     const db = await admin();
     const hash = await sha256(deviceToken);
     const { data: dev } = await db.from("devices").select("*").eq("token_hash", hash).maybeSingle();
-    if (!dev || dev.revoked_at) throw new Error(`Session administrateur introuvable : connectez-vous avec ${PRIMARY_ADMIN_EMAIL}.`);
+    if (!dev || dev.revoked_at) throw new Error("Session administrateur introuvable : connectez-vous avec un compte administrateur autorisé.");
     if (need === "transcribe" && !dev.can_transcribe) throw new Error("Cet appareil n'a pas le droit de transcrire");
     if (need === "control" && !dev.can_control) throw new Error("Cet appareil n'a pas le droit de contrôler la session");
     await db.from("devices").update({ last_seen_at: new Date().toISOString() }).eq("id", dev.id);
     return { kind: "device", id: dev.id, label: dev.name };
   }
-  throw new Error(`Connectez-vous avec ${PRIMARY_ADMIN_EMAIL} pour lancer la transcription.`);
+  throw new Error("Connectez-vous avec un compte administrateur autorisé pour lancer la transcription.");
 }
 
 export async function audit(actor: string, action: string, details?: Record<string, unknown>, accessToken?: string | null) {

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { isAdminEmail } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -31,7 +32,7 @@ function AuthPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (mode === "up" && email.trim().toLowerCase() !== "zacpaul437@gmail.com") {
+    if (mode === "up" && !isAdminEmail(email)) {
       toast.error("La création de compte est réservée aux administrateurs. Les fidèles n'ont pas besoin de compte.");
       return;
     }

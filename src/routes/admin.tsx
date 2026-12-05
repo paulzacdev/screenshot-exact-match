@@ -7,7 +7,7 @@ import { Loader2, Trash2, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { createPairing, revokeDevice, regenerateSummary, ensurePrimaryAdmin } from "@/lib/parish.functions";
 import { archivesQuery, eventsQuery } from "@/lib/queries";
-import { PRIMARY_ADMIN_EMAIL } from "@/lib/types";
+import { isAdminEmail } from "@/lib/types";
 import { fmtDate } from "@/lib/prefs";
 import { PageState } from "@/components/PageState";
 import { Button } from "@/components/ui/button";
@@ -37,7 +37,7 @@ function useAdminState() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return { user: null, isAdmin: false };
       const { data } = await supabase.from("user_roles").select("id").eq("user_id", user.id).eq("role", "admin").maybeSingle();
-      const isAdmin = user.email?.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL;
+      const isAdmin = isAdminEmail(user.email);
       return { user, isAdmin, hasRole: !!data };
     },
     staleTime: 0,
@@ -71,7 +71,7 @@ function Admin() {
   if (!data.isAdmin) return (
     <div className="mx-auto max-w-sm space-y-4 py-16 text-center">
       <p className="font-display text-3xl">Accès restreint</p>
-      <p className="text-muted-foreground">Seul le compte {PRIMARY_ADMIN_EMAIL} peut administrer la paroisse.</p>
+      <p className="text-muted-foreground">Seuls les comptes administrateurs autorisés peuvent administrer la paroisse.</p>
       <button onClick={signOut} className="block w-full text-sm text-muted-foreground underline">Se déconnecter</button>
     </div>
   );

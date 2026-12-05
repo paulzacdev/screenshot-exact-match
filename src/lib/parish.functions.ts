@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireController, requireAdmin, getAdminUser, admin, audit, sha256, canControlCelebration, type Controller } from "./control.server";
 import { aiText, transcribeAudio, translate, extractJson, SUMMARY_INSTRUCTIONS } from "./ai.server";
 import type { Summary } from "./types";
-import { PRIMARY_ADMIN_EMAIL } from "./types";
 
 type Tok = { deviceToken?: string | null; accessToken?: string | null };
 
@@ -213,10 +212,10 @@ export const revokeDevice = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Confirms the sole parish administrator after sign-in (repairs the role where the server can). */
+/** Confirms an allowed parish administrator after sign-in (repairs the role where the server can). */
 export const ensurePrimaryAdmin = createServerFn({ method: "POST" }).handler(async () => {
   const u = await getAdminUser();
-  if (!u) throw new Error("Ce compte n'est pas l'administrateur de la paroisse");
+  if (!u) throw new Error("Ce compte n'est pas un administrateur autorisé de la paroisse");
   await audit(u.email ?? u.id, "admin.verified", {});
   return { ok: true };
 });

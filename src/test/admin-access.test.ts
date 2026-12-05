@@ -51,6 +51,18 @@ describe("Parish administrator access", () => {
     );
   });
 
+  it("lets med3156987655@gmail.com transcribe without a device code", async () => {
+    state.user = { id: "second-admin-id", email: "med3156987655@gmail.com" };
+
+    const controller = await requireController(null, "control");
+
+    expect(controller).toEqual({ kind: "admin", id: "second-admin-id", label: "med3156987655@gmail.com" });
+    expect(state.roleUpsert).toHaveBeenCalledWith(
+      { user_id: "second-admin-id", role: "admin" },
+      { onConflict: "user_id,role" },
+    );
+  });
+
   it("does not grant admin control to another verified email", async () => {
     state.user = { id: "other-id", email: "autre@example.com" };
 
