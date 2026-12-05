@@ -14,6 +14,22 @@ export type Database = {
   }
   public: {
     Tables: {
+      allowed_admin_emails: {
+        Row: {
+          created_at: string
+          email: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+        }
+        Relationships: []
+      }
       audit_log: {
         Row: {
           action: string
@@ -231,6 +247,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_admin_role: { Args: Record<PropertyKey, never>; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -238,6 +255,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_allowed_admin_email: { Args: { _email: string }; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "user"

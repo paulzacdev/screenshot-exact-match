@@ -19,9 +19,3 @@ export function pickSummary(raw: unknown, lang: Lang): Summary | null {
 }
 
 export const DEVICE_TOKEN_KEY = "paroisse-device-token";
-export const PRIMARY_ADMIN_EMAIL = "zacpaul437@gmail.com";
-export const ADMIN_EMAILS: readonly string[] = [PRIMARY_ADMIN_EMAIL, "med3156987655@gmail.com"];
-
-export function isAdminEmail(email?: string | null) {
-  return !!email && ADMIN_EMAILS.includes(email.trim().toLowerCase());
-}

@@ -2,6 +2,7 @@
 - [x] Faire passer le compte administrateur vérifié avant tout ancien code d’appareil.
 - [x] Réserver l’administration à zacpaul437@gmail.com et permettre la reprise de session.
 - [x] Autoriser aussi med3156987655@gmail.com comme administrateur avec attribution automatique du rôle.
+- [x] Gérer les administrateurs depuis une liste d’adresses autorisées dans la base, sans modification du code.
 - [x] Capturer le son d’un onglet ou de l’écran sans exiger le microphone.
 - [x] Tester les règles d’accès et la capture audio ; 19 tests réussis et compilation validée.
 - [ ] Vérifier le compte admin réel et le partage audio dans le navigateur : attend le rétablissement du Cloud et une autorisation de partage par l’administrateur.

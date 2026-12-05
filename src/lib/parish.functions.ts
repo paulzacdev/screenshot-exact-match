@@ -213,8 +213,8 @@ export const revokeDevice = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Confirms an allowed parish administrator after sign-in (repairs the role where the server can). */
-export const ensurePrimaryAdmin = createServerFn({ method: "POST" }).handler(async () => {
+/** Confirms an allowed parish administrator after sign-in and repairs their role. */
+export const ensureAllowedAdmin = createServerFn({ method: "POST" }).handler(async () => {
   const u = await getAdminUser();
   if (!u) throw new Error("Ce compte n'est pas un administrateur autorisé de la paroisse");
   await audit(u.email ?? u.id, "admin.verified", {});
