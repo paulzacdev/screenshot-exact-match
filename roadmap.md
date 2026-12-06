@@ -3,10 +3,10 @@
 - [x] Réserver l’administration à zacpaul437@gmail.com et permettre la reprise de session.
 - [x] Autoriser aussi med3156987655@gmail.com comme administrateur avec attribution automatique du rôle.
 - [x] Gérer les administrateurs depuis une liste d’adresses autorisées dans la base, sans modification du code.
-- [ ] Terminer et vérifier l’ajout réel d’un nouvel administrateur depuis la base, puis sa première connexion.
+- [x] Vérifier l’ajout réel d’un nouvel administrateur depuis la base, l’attribution du rôle et l’accès à Administration puis Enregistrement avec un compte temporaire.
 - [x] Capturer le son d’un onglet ou de l’écran sans exiger le microphone.
-- [x] Tester les règles d’accès et la capture audio ; 19 tests réussis et compilation validée.
-- [ ] Vérifier le compte admin réel et le partage audio dans le navigateur : attend le rétablissement du Cloud et une autorisation de partage par l’administrateur.
+- [x] Tester les règles d’accès et la capture audio ; 24 tests réussis et compilation validée.
+- [ ] Vérifier la capture audio réelle dans le navigateur : nécessite une source sonore et l’autorisation de partage de l’administrateur.
 
 # Netlify et affichage fiable
 - [x] Préparer la configuration Netlify avec les fonctions serveur.
