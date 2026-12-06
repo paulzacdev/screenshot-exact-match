@@ -83,7 +83,7 @@ export async function requireAdmin() {
 /** The verified admin never needs a pairing code; other controllers use a paired device. */
 export async function requireController(deviceToken?: string | null, need: "transcribe" | "control" = "transcribe", accessToken?: string | null): Promise<Controller> {
   const u = await getAdminUser(accessToken);
-  if (u) return { kind: "admin", id: u.id, label: u.email ?? PRIMARY_ADMIN_EMAIL };
+  if (u) return { kind: "admin", id: u.id, label: u.email ?? u.id };
 
   if (deviceToken && hasServiceKey()) {
     const db = await admin();

@@ -3,7 +3,7 @@
 - [x] Réserver l’administration à zacpaul437@gmail.com et permettre la reprise de session.
 - [x] Autoriser aussi med3156987655@gmail.com comme administrateur avec attribution automatique du rôle.
 - [x] Gérer les administrateurs depuis une liste d’adresses autorisées dans la base, sans modification du code.
-- [ ] Vérifier l’ajout réel d’un nouvel administrateur et sa première connexion : vérification interrompue par l’épuisement des crédits.
+- [ ] Terminer et vérifier l’ajout réel d’un nouvel administrateur depuis la base, puis sa première connexion.
 - [x] Capturer le son d’un onglet ou de l’écran sans exiger le microphone.
 - [x] Tester les règles d’accès et la capture audio ; 19 tests réussis et compilation validée.
 - [ ] Vérifier le compte admin réel et le partage audio dans le navigateur : attend le rétablissement du Cloud et une autorisation de partage par l’administrateur.

@@ -51,7 +51,7 @@ function Admin() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const { data, isLoading, isFetching, isError, refetch } = useAdminState();
-  const ensureAdmin = useServerFn(ensurePrimaryAdmin);
+  const ensureAdmin = useServerFn(ensureAllowedAdmin);
 
   useEffect(() => { if (!isError && !isLoading && !isFetching && !data?.user) nav({ to: "/auth", replace: true }); }, [isError, isLoading, isFetching, data, nav]);
   useEffect(() => {
