@@ -8,7 +8,7 @@ export type Summary = {
   uncertain?: string[];
 };
 
-export type Lang = "fr" | "ar";
+export type Lang = "fr" | "ar" | "en";
 
 /** Accepts either {fr,ar} or a flat (legacy/demo) French summary. */
 export function pickSummary(raw: unknown, lang: Lang): Summary | null {

@@ -192,6 +192,7 @@ export type Database = {
           seq: number
           text: string
           text_ar: string | null
+          text_en: string | null
           text_fr: string | null
         }
         ComputedFields: never
@@ -202,6 +203,7 @@ export type Database = {
           seq: number
           text: string
           text_ar?: string | null
+          text_en?: string | null
           text_fr?: string | null
         }
         Update: {
@@ -211,6 +213,7 @@ export type Database = {
           seq?: number
           text?: string
           text_ar?: string | null
+          text_en?: string | null
           text_fr?: string | null
         }
         Relationships: [

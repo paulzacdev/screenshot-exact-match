@@ -1,0 +1,1 @@
+ALTER TABLE public.segments ADD COLUMN IF NOT EXISTS text_en text;

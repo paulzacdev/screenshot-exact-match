@@ -12,6 +12,16 @@ const dict = {
     uncertain: "Passages incertains", waiting: "En attente des premières paroles…", upcoming: "Prochainement",
     paused: "En pause", ended: "Terminée", generating: "Résumé en préparation…", noSummary: "Pas encore de résumé",
   },
+  en: {
+    home: "Home", live: "Live", archives: "Archives", agenda: "Calendar", admin: "Administration",
+    welcome: "Welcome", liveNow: "Celebration in progress", noLive: "No celebration in progress",
+    follow: "Follow live", latest: "Latest homilies", summary: "Summary", transcript: "Transcript",
+    deepen: "Explore further", ask: "Ask a question about the homily", send: "Send", search: "Search",
+    central: "Central message", points: "Main points", refs: "Bible references",
+    teachings: "Spiritual teachings", applications: "Everyday life", conclusion: "Conclusion",
+    uncertain: "Uncertain passages", waiting: "Waiting for the first words…", upcoming: "Coming up",
+    paused: "Paused", ended: "Ended", generating: "Preparing summary…", noSummary: "No summary yet",
+  },
   ar: {
     home: "الرئيسية", live: "مباشر", archives: "الأرشيف", agenda: "المواعيد", admin: "الإدارة",
     welcome: "أهلاً وسهلاً", liveNow: "احتفال جارٍ الآن", noLive: "لا يوجد احتفال جارٍ",
@@ -34,7 +44,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   const [dark, setDark] = useState(false);
   useEffect(() => {
     const l = localStorage.getItem("paroisse-lang");
-    if (l === "ar" || l === "fr") setLang(l);
+    if (l === "ar" || l === "fr" || l === "en") setLang(l);
     setDark(localStorage.getItem("paroisse-theme") === "dark");
   }, []);
   useEffect(() => {
@@ -58,5 +68,5 @@ export function usePrefs() {
 }
 
 export function fmtDate(d: string | Date, lang: Lang, opts: Intl.DateTimeFormatOptions = { dateStyle: "long" }) {
-  return new Intl.DateTimeFormat(lang === "ar" ? "ar-DZ" : "fr-FR", { timeZone: "Africa/Algiers", ...opts }).format(new Date(d));
+  return new Intl.DateTimeFormat(lang === "ar" ? "ar-DZ" : lang === "en" ? "en-GB" : "fr-FR", { timeZone: "Africa/Algiers", ...opts }).format(new Date(d));
 }

@@ -27,12 +27,13 @@ export function TranscriptLive({ celebrationId, live, sourceLang }: { celebratio
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="space-y-5">
       {segs.map((s) => {
-        const txt = (lang === "ar" ? s.text_ar : s.text_fr) ?? s.text;
+        const translated = lang === "en" ? s.text_en : lang === "ar" ? s.text_ar : s.text_fr;
+        const txt = translated ?? s.text;
         const isTranslated = lang !== sourceLang;
         return (
-          <p key={s.id} className={`reading animate-fade-up ${lang === "ar" ? "font-arabic text-[1.3rem]" : ""}`}>
+          <p key={s.id} lang={translated ? lang : sourceLang} dir={(translated ? lang : sourceLang) === "ar" ? "rtl" : "ltr"} className={`reading animate-fade-up ${lang === "ar" ? "font-arabic text-[1.3rem]" : ""}`}>
             {txt}
-            {isTranslated && !(lang === "ar" ? s.text_ar : s.text_fr) && <span className="ms-2 text-xs text-muted-foreground">(original)</span>}
+            {isTranslated && !translated && <span className="ms-2 text-xs text-muted-foreground">(original)</span>}
           </p>
         );
       })}

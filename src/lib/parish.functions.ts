@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireController, requireAdmin, getAdminUser, admin, audit, sha256, canControlCelebration, type Controller } from "./control.server";
-import { aiText, transcribeAudio, translate, extractJson, SUMMARY_INSTRUCTIONS } from "./ai.server";
-import type { Summary } from "./types";
+import { aiText, transcribeAudio, translateSegment, extractJson, SUMMARY_INSTRUCTIONS } from "./ai.server";
+import type { Summary, Lang } from "./types";
 
 type Tok = { deviceToken?: string | null; accessToken?: string | null };
 
@@ -79,18 +79,16 @@ export const transcribeChunk = createServerFn({ method: "POST" })
     const text = await transcribeAudio(bytes, data.mime, cel.source_lang);
     if (!text || text.length < 2) return { text: "" };
     const src = cel.source_lang as "fr" | "ar";
-    const other = src === "fr" ? "ar" : "fr";
-    let tr: string | null = null;
-    try { tr = await translate(text, other); } catch { tr = null; }
+    const translations = await translateSegment(text, src);
     const db = await admin(data.accessToken);
     const { count } = await db.from("segments").select("id", { count: "exact", head: true }).eq("celebration_id", data.id);
-    await db.from("segments").insert({
+    const { error } = await db.from("segments").insert({
       celebration_id: data.id,
       seq: (count ?? 0) + 1,
       text,
-      text_fr: src === "fr" ? text : tr,
-      text_ar: src === "ar" ? text : tr,
+      ...translations,
     });
+    if (error) throw new Error(error.message);
     return { text };
   });
 
@@ -140,7 +138,7 @@ export const regenerateSummary = createServerFn({ method: "POST" })
   });
 
 export const askHomily = createServerFn({ method: "POST" })
-  .inputValidator((d: { id: string; question: string; lang: "fr" | "ar" }) => {
+  .inputValidator((d: { id: string; question: string; lang: Lang }) => {
     if (!d.question.trim() || d.question.length > 500) throw new Error("Question invalide");
     return d;
   })
@@ -150,7 +148,7 @@ export const askHomily = createServerFn({ method: "POST" })
     const transcript = (segs ?? []).map((s) => s.text).join("\n");
     if (!transcript) throw new Error("Pas de transcription disponible");
     const answer = await aiText(
-      `Tu aides un fidèle à approfondir une homélie. Réponds en ${data.lang === "ar" ? "arabe" : "français"}, brièvement, en t'appuyant UNIQUEMENT sur la transcription. Si la réponse n'y figure pas, dis-le clairement. N'invente aucune référence biblique.\n\nTRANSCRIPTION:\n${transcript.slice(0, 50000)}`,
+      `Tu aides un fidèle à approfondir une homélie. Réponds en ${data.lang === "ar" ? "arabe" : data.lang === "en" ? "anglais" : "français"}, brièvement, en t'appuyant UNIQUEMENT sur la transcription. Si la réponse n'y figure pas, dis-le clairement. N'invente aucune référence biblique.\n\nTRANSCRIPTION:\n${transcript.slice(0, 50000)}`,
       data.question,
     );
     return { answer };

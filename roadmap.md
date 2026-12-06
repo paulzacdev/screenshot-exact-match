@@ -1,3 +1,7 @@
+# Traduction anglaise
+- [x] Ajouter l’anglais aux traductions enregistrées et au choix de langue du direct et des archives.
+- [x] Vérifier une traduction IA réelle, son enregistrement et sa lecture en anglais sur ordinateur et téléphone, avec persistance du choix de langue ; 27 tests réussis.
+
 # Accès admin et transcription
 - [x] Faire passer le compte administrateur vérifié avant tout ancien code d’appareil.
 - [x] Réserver l’administration à zacpaul437@gmail.com et permettre la reprise de session.

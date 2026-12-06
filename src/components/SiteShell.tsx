@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Home, Radio, Library, CalendarDays, Moon, Sun, Shield } from "lucide-react";
 import type { ReactNode } from "react";
 import { usePrefs } from "@/lib/prefs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const nav = [
   { to: "/", key: "home", icon: Home },
@@ -38,10 +39,14 @@ export function SiteShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="flex shrink-0 items-center">
-            <button onClick={() => setLang(lang === "fr" ? "ar" : "fr")}
-              className="rounded-full px-2.5 py-1 text-sm hover:bg-secondary" aria-label="Langue">
-              {lang === "fr" ? "عربي" : "FR"}
-            </button>
+            <Select value={lang} onValueChange={(value) => { if (value === "fr" || value === "ar" || value === "en") setLang(value); }}>
+              <SelectTrigger aria-label="Langue" className="h-8 w-16 border-0 px-1.5 shadow-none"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="fr">FR</SelectItem>
+                <SelectItem value="ar">عربي</SelectItem>
+                <SelectItem value="en">EN</SelectItem>
+              </SelectContent>
+            </Select>
             <button onClick={() => setDark(!dark)} className="rounded-full p-2 hover:bg-secondary" aria-label="Thème">
               {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
             </button>
