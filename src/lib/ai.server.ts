@@ -11,7 +11,7 @@ Ne jamais inventer ni compléter ce qui n’a pas été clairement dit. Reste st
 N'invente AUCUNE référence biblique, citation ou enseignement absent du texte. Les références ne doivent figurer que si elles sont explicitement mentionnées.
 Les passages entre crochets avec un ? ou marqués [inaudible] sont incertains : ne les résous pas et ne les utilise pas comme faits certains. Signale-les dans "uncertain", en conservant les crochets et le ? ; conserve [inaudible] tel quel dans les deux langues. Ne déduis aucun contenu des passages manquants.
 Réponds en JSON strict, sans texte autour, de la forme :
-{"fr":{"central":"","points":[],"refs":[],"teachings":[],"applications":[],"conclusion":"","uncertain":[]},"ar":{...même structure traduite en arabe...}}`;
+{"fr":{"central":"","points":[],"refs":[],"teachings":[],"applications":[],"conclusion":"","uncertain":[]},"ar":{...même structure traduite en arabe...},"en":{...même structure traduite en anglais...}}`;
 
 export class AiError extends Error {
   constructor(public status: number, message: string) {

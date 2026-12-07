@@ -107,7 +107,7 @@ async function generateSummary(id: string, accessToken?: string | null) {
       transcript.slice(0, 60000),
       "medium",
     );
-    const parsed = extractJson<{ fr: Summary; ar: Summary }>(raw);
+    const parsed = extractJson<{ fr: Summary; ar: Summary; en?: Summary }>(raw);
     if (!parsed?.fr) throw new Error("Résumé illisible");
     await db.from("celebrations").update({ summary: parsed as never, summary_status: "ready", bible_refs: parsed.fr.refs ?? [] }).eq("id", id);
   } catch (e) {
